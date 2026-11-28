@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalEvent } from '../db/types';
-import { dueTriggers, eventsOnDay, logTriggers, monthGrid, reminderKey, shiftMonth, timeRange, toIcs, untilText } from './calendar';
+import { dueTriggers, eventsOnDay, logTriggers, rangeGrid, rangeTitle, reminderKey, timeRange, toIcs, untilText } from './calendar';
 import { combine, HOUR, MINUTE } from './time';
 
 const ev = (p: Partial<CalEvent> & { id: string }): CalEvent => ({
@@ -13,20 +13,18 @@ const ev = (p: Partial<CalEvent> & { id: string }): CalEvent => ({
   ...p,
 });
 
-describe('monthGrid', () => {
-  it('starts on the Monday on/before the 1st and spans 6 weeks', () => {
-    const g = monthGrid(2026, 11); // December 2026: 1st is a Tuesday
-    expect(g).toHaveLength(42);
+describe('5-week grid', () => {
+  it('35 consecutive days from the given Monday', () => {
+    const g = rangeGrid('2026-11-30');
+    expect(g).toHaveLength(35);
     expect(g[0]).toBe('2026-11-30');
-    expect(g[1]).toBe('2026-12-01');
-    expect(g[41]).toBe('2027-01-10');
+    expect(g[34]).toBe('2027-01-03');
   });
-  it('month starting on Monday has no leading days', () => {
-    expect(monthGrid(2026, 5)[0]).toBe('2026-06-01');
-  });
-  it('shiftMonth wraps years', () => {
-    expect(shiftMonth({ year: 2026, month: 11 }, 1)).toEqual({ year: 2027, month: 0 });
-    expect(shiftMonth({ year: 2026, month: 0 }, -1)).toEqual({ year: 2025, month: 11 });
+  it('title covers the span', () => {
+    expect(rangeTitle('2026-11-30')).toBe('2026年11月 – 2027年1月');
+    expect(rangeTitle('2026-11-02')).toBe('2026年11–12月');
+    expect(rangeTitle('2026-03-02')).toBe('2026年3–4月');
+    expect(rangeTitle('2027-02-01')).toBe('2027年2–3月');
   });
 });
 

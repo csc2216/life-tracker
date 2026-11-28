@@ -7,12 +7,12 @@ import EventSheet, { type EventDraft } from '../components/calendar/EventSheet';
 import MonthGrid from '../components/calendar/MonthGrid';
 import Toast, { type ToastState } from '../components/Toast';
 import { db } from '../db/db';
-import { eventsOnDay, shiftMonth } from '../lib/calendar';
+import { eventsOnDay, GRID_DAYS, rangeTitle } from '../lib/calendar';
 import { notifyPermission, requestNotify, type NotifyPermission } from '../lib/reminders';
-import { dateKey, dayLabel } from '../lib/time';
+import { addDays, dateKey, dayLabel } from '../lib/time';
+import { weekStartKey } from '../lib/week';
 import { useNow } from '../lib/useNow';
 
-const ymOf = (day: string) => ({ year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) - 1 });
 const NOTIFY_DISMISSED = 'lt-notify-card-dismissed';
 
 export default function CalendarPage({ jump }: { jump: { date: string; n: number } | null }) {
@@ -24,7 +24,8 @@ export default function CalendarPage({ jump }: { jump: { date: string; n: number
   const today = dateKey(now);
 
   const [selected, setSelected] = useState(() => jump?.date || today);
-  const [ym, setYm] = useState(() => ymOf(jump?.date || today));
+  // the grid starts on the Monday of the week containing today (or the jumped-to day)
+  const [start, setStart] = useState(() => weekStartKey(jump?.date || today));
   const [dir, setDir] = useState(0);
   const [draft, setDraft] = useState<EventDraft | null>(null);
   const [managing, setManaging] = useState(false);
@@ -37,31 +38,23 @@ export default function CalendarPage({ jump }: { jump: { date: string; n: number
   useEffect(() => {
     if (!jump?.date) return;
     setSelected(jump.date);
-    setYm(ymOf(jump.date));
+    setStart(weekStartKey(jump.date));
   }, [jump]);
 
-  const goMonth = (n: number) => {
+  /** Page by a whole grid (5 weeks); select today if it's on the page, else the first day. */
+  const goPage = (n: number) => {
     setDir(n);
-    const next = shiftMonth(ym, n);
-    setYm(next);
-    // keep the same day-of-month where possible, today if it's in that month
-    const t = ymOf(today);
-    if (t.year === next.year && t.month === next.month) setSelected(today);
-    else {
-      const last = new Date(next.year, next.month + 1, 0).getDate();
-      const d = Math.min(Number(selected.slice(8)), last);
-      setSelected(dateKey(new Date(next.year, next.month, d).getTime()));
-    }
+    const next = addDays(start, n * GRID_DAYS);
+    setStart(next);
+    setSelected(today >= next && today <= addDays(next, GRID_DAYS - 1) ? today : next);
   };
-  const select = (d: string) => {
-    const t = ymOf(d);
-    if (t.year !== ym.year || t.month !== ym.month) {
-      setDir(t.year * 12 + t.month > ym.year * 12 + ym.month ? 1 : -1);
-      setYm(t);
-    }
-    setSelected(d);
+  const select = (d: string) => setSelected(d);
+  const goToday = () => {
+    const s0 = weekStartKey(today);
+    if (s0 !== start) setDir(s0 > start ? 1 : -1);
+    setStart(s0);
+    setSelected(today);
   };
-  const goToday = () => select(today);
 
   const dayEvents = eventsOnDay(events ?? [], selected);
 
@@ -106,13 +99,13 @@ export default function CalendarPage({ jump }: { jump: { date: string; n: number
       )}
 
       <div className="flex items-center">
-        <button aria-label="上個月" onClick={() => goMonth(-1)} className="rounded-full px-4 py-1 text-xl text-slate-500">
+        <button aria-label="往前 5 週" onClick={() => goPage(-1)} className="rounded-full px-4 py-1 text-xl text-slate-500">
           ‹
         </button>
         <h2 className="flex-1 text-center text-lg font-semibold">
-          {ym.year}年{ym.month + 1}月
+          {rangeTitle(start)}
         </h2>
-        <button aria-label="下個月" onClick={() => goMonth(1)} className="rounded-full px-4 py-1 text-xl text-slate-500">
+        <button aria-label="往後 5 週" onClick={() => goPage(1)} className="rounded-full px-4 py-1 text-xl text-slate-500">
           ›
         </button>
       </div>
@@ -121,12 +114,12 @@ export default function CalendarPage({ jump }: { jump: { date: string; n: number
         className="overflow-x-clip"
         style={{ touchAction: 'pan-y' }}
         onPanEnd={(_, info) => {
-          if (Math.abs(info.offset.x) > 60 && Math.abs(info.offset.x) > Math.abs(info.offset.y) * 1.5) goMonth(info.offset.x < 0 ? 1 : -1);
+          if (Math.abs(info.offset.x) > 60 && Math.abs(info.offset.x) > Math.abs(info.offset.y) * 1.5) goPage(info.offset.x < 0 ? 1 : -1);
         }}
       >
         <AnimatePresence mode="popLayout" initial={false} custom={dir}>
           <motion.div
-            key={`${ym.year}-${ym.month}`}
+            key={start}
             custom={dir}
             variants={{
               enter: (d: number) => ({ x: `${d * 100}%`, opacity: 0 }),
@@ -138,7 +131,7 @@ export default function CalendarPage({ jump }: { jump: { date: string; n: number
             exit="exit"
             transition={{ type: 'spring', damping: 32, stiffness: 320 }}
           >
-            <MonthGrid year={ym.year} month={ym.month} events={events ?? []} categories={catMap} today={today} selected={selected} onSelect={select} />
+            <MonthGrid start={start} events={events ?? []} categories={catMap} today={today} selected={selected} onSelect={select} />
           </motion.div>
         </AnimatePresence>
       </motion.div>

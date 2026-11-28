@@ -11,22 +11,23 @@ export const CAL_COLORS = [
 ];
 export const UNCATEGORISED_COLOR = '#94a3b8';
 
-/** 42 date keys (6 weeks, Monday first) covering the given month. month is 0-based. */
-export function monthGrid(year: number, month: number): string[] {
-  const first = new Date(year, month, 1);
-  const offset = (first.getDay() + 6) % 7; // Monday = 0
-  const start = dateKey(new Date(year, month, 1 - offset).getTime());
-  return Array.from({ length: 42 }, (_, i) => addDays(start, i));
+/** The calendar shows this many weeks, starting on the Monday of the anchor day's week. */
+export const GRID_WEEKS = 5;
+export const GRID_DAYS = GRID_WEEKS * 7;
+
+/** Date keys of the grid starting at `start` (a Monday). */
+export function rangeGrid(start: string): string[] {
+  return Array.from({ length: GRID_DAYS }, (_, i) => addDays(start, i));
 }
 
-export function monthKey(year: number, month: number): string {
-  return `${year}-${String(month + 1).padStart(2, '0')}`;
-}
-
-/** Shift { year, month } by n months. */
-export function shiftMonth(ym: { year: number; month: number }, n: number) {
-  const d = new Date(ym.year, ym.month + n, 1);
-  return { year: d.getFullYear(), month: d.getMonth() };
+/** "2026年12月", "2026年11–12月" or "2026年12月 – 2027年1月" for the grid's span. */
+export function rangeTitle(start: string): string {
+  const end = addDays(start, GRID_DAYS - 1);
+  const [y1, m1] = start.split('-').map(Number);
+  const [y2, m2] = end.split('-').map(Number);
+  if (y1 === y2 && m1 === m2) return `${y1}年${m1}月`;
+  if (y1 === y2) return `${y1}年${m1}–${m2}月`;
+  return `${y1}年${m1}月 – ${y2}年${m2}月`;
 }
 
 export function eventCovers(ev: CalEvent, day: string): boolean {
