@@ -4,6 +4,7 @@ import { computeExerciseHp, computeSleepHp, dailyExercise, dailySleep, formatHou
 import type { PairingResult } from '../lib/pairing';
 import { formatDuration, MINUTE } from '../lib/time';
 import DayBars from './DayBars';
+import { exerciseIcon } from '../lib/exerciseIcons';
 import HpBar from './HpBar';
 
 const fmtMin = (m: number) => formatDuration(m * MINUTE);
@@ -52,6 +53,7 @@ export default function HpPanel({ pairing, now }: { pairing: PairingResult; now:
           format={fmtMin}
           barClass="bg-indigo-500 dark:bg-indigo-400"
           now={now}
+          top={(d) => d.label}
         />
         <div className="mt-4 space-y-1">
           <Row k="有紀錄的天數" v={`${sleep.days} / 7`} />
@@ -74,12 +76,20 @@ export default function HpPanel({ pairing, now }: { pairing: PairingResult; now:
         onToggle={() => toggle('exercise')}
       >
         <DayBars
-          data={dailyExercise(pairing.segments, pairing.ongoingExercise, now)}
+          data={dailyExercise(pairing.segments, pairing.ongoingExercise, now).map((d) => ({
+            ...d,
+            detail: d.parts?.map((p) => `${exerciseIcon(p.type, s)} ${p.type ?? '未選類型'} ${fmtMin(p.minutes)}`).join('、'),
+          }))}
           target={(s.exerciseTargetHours * 60) / 7}
           targetLabel={`日均 ${fmtMin((s.exerciseTargetHours * 60) / 7)}`}
           format={fmtMin}
           barClass="bg-emerald-500 dark:bg-emerald-400"
           now={now}
+          top={(d) => {
+            const icons = (d.parts ?? []).map((p) => exerciseIcon(p.type, s));
+            const text = icons.length > 3 ? `${icons.slice(0, 2).join('')}+${icons.length - 2}` : icons.join('');
+            return text && <span className="text-[13px]">{text}</span>;
+          }}
         />
         <div className="mt-4 space-y-1">
           <Row k="7 天總計" v={fmtMin(exercise.minutes)} />

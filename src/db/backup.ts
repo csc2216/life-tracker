@@ -69,7 +69,9 @@ export async function importBackup(data: BackupFile, mode: 'replace' | 'merge') 
     } else {
       const types = [...cur.exerciseTypes];
       for (const t of data.settings.exerciseTypes ?? []) if (!types.includes(t)) types.push(t);
-      await db.settings.put({ ...cur, exerciseTypes: types });
+      // icons: keep this device's choices, add ones only the file has
+      const icons = { ...data.settings.exerciseIcons, ...cur.exerciseIcons };
+      await db.settings.put({ ...cur, exerciseTypes: types, exerciseIcons: icons });
     }
     await db.events.bulkPut(data.events);
     await db.cards.bulkPut(data.cards);

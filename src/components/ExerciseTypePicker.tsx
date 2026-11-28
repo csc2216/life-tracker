@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { addExerciseType, db, useSettings } from '../db/db';
+import { exerciseIcon } from '../lib/exerciseIcons';
 
 interface Props {
   value?: string;
@@ -47,7 +48,7 @@ export default function ExerciseTypePicker({ value, onChange }: Props) {
               : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800'
           }`}
         >
-          {t}
+          {exerciseIcon(t, settings)} {t}
         </button>
       ))}
       {adding ? (

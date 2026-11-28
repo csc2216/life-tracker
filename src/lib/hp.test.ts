@@ -158,3 +158,28 @@ it('formatHours', () => {
   expect(formatHours(270)).toBe('4.5');
   expect(formatHours(420)).toBe('7');
 });
+
+describe('daily chart extras', () => {
+  it('sleep bars carry the main sleep onset time', () => {
+    const d = dailySleep([sleep(at(23, 23, 40), 7), sleep(at(24, 15), 1)], NOW);
+    expect(d[6].label).toBe('23:40');
+    expect(d[0].label).toBeUndefined();
+  });
+
+  it('exercise splits a day by type, largest first, untyped kept separate', () => {
+    const typed = (start: number, mins: number, note?: string): Segment => ({ ...ex(start, mins), note });
+    const d = dailyExercise(
+      [typed(at(24, 7), 30, '跑步'), typed(at(24, 12), 60, '重訓'), typed(at(24, 18), 20, '跑步'), typed(at(24, 9), 15)],
+      { kind: 'exercise', startId: 'o', start: at(24, 19, 50), note: '瑜伽' },
+      NOW,
+    );
+    expect(d[6].minutes).toBe(135);
+    expect(d[6].parts).toEqual([
+      { type: '重訓', minutes: 60 },
+      { type: '跑步', minutes: 50 },
+      { type: undefined, minutes: 15 },
+      { type: '瑜伽', minutes: 10 },
+    ]);
+    expect(d[5].parts).toEqual([]);
+  });
+});

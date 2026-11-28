@@ -39,6 +39,8 @@ export interface Settings {
   /** weekly target, hours */
   exerciseTargetHours: number;
   exerciseTypes: string[];
+  /** emoji per exercise type name; optional, missing = default icon */
+  exerciseIcons?: Record<string, string>;
   /** Device-local: when this device last exported a backup. Never taken from imported files. */
   lastExportedAt?: number;
   /** UI style; optional, defaults to 'clean' */

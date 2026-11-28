@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import Sheet from '../components/Sheet';
 import ThemePicker from '../components/ThemePicker';
 import ButtonIconSettings from '../components/ButtonIconSettings';
-import { addExerciseType, updateSettings, useSettings } from '../db/db';
+import ExerciseTypeSettings from '../components/ExerciseTypeSettings';
+import { updateSettings, useSettings } from '../db/db';
 import { clearAll, exportBackup, importBackup, parseBackup, type BackupFile } from '../db/backup';
 import { DAY, shortDateTime } from '../lib/time';
 import { useNow } from '../lib/useNow';
@@ -82,7 +83,6 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('');
   const [clearStep, setClearStep] = useState<0 | 1 | 2>(0);
   const [clearText, setClearText] = useState('');
-  const [newType, setNewType] = useState('');
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -119,36 +119,7 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="運動類型">
-        <div className="flex flex-wrap gap-2">
-          {settings.exerciseTypes.map((t) => (
-            <span key={t} className="flex items-center gap-1 rounded-full bg-slate-100 py-1.5 pr-2 pl-3 text-sm dark:bg-slate-800">
-              {t}
-              <button
-                aria-label={`刪除 ${t}`}
-                className="px-1 text-slate-400"
-                onClick={() => updateSettings({ exerciseTypes: settings.exerciseTypes.filter((x) => x !== t) })}
-              >
-                ✕
-              </button>
-            </span>
-          ))}
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            await addExerciseType(newType);
-            setNewType('');
-          }}
-        >
-          <input
-            value={newType}
-            onChange={(e) => setNewType(e.target.value)}
-            placeholder="新增運動類型"
-            className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800"
-          />
-          <button className="rounded-xl bg-sky-500 px-4 text-white">新增</button>
-        </form>
+        <ExerciseTypeSettings />
       </Section>
 
       <Section title="HP 目標值">

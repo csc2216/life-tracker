@@ -132,9 +132,11 @@ export function computeSleepHp(segments: Segment[], now: number, t: Targets): Sl
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** Exercise segments; an ongoing one counts up to `now`, capped. */
-function exerciseRanges(segments: Segment[], ongoing: Segment | undefined, now: number): [number, number][] {
-  const r: [number, number][] = segments.filter((s) => s.kind === 'exercise' && s.end !== undefined).map((s) => [s.start, s.end!]);
-  if (ongoing) r.push([ongoing.start, Math.min(now, ongoing.start + ONGOING_EXERCISE_CAP)]);
+function exerciseRanges(segments: Segment[], ongoing: Segment | undefined, now: number): [number, number, string | undefined][] {
+  const r: [number, number, string | undefined][] = segments
+    .filter((s) => s.kind === 'exercise' && s.end !== undefined)
+    .map((s) => [s.start, s.end!, s.note]);
+  if (ongoing) r.push([ongoing.start, Math.min(now, ongoing.start + ONGOING_EXERCISE_CAP), ongoing.note]);
   return r;
 }
 
@@ -154,6 +156,10 @@ export interface DayValue {
   minutes: number;
   /** extra context shown when the bar is selected */
   detail?: string;
+  /** short text shown above the bar (e.g. sleep onset time) */
+  label?: string;
+  /** per-type breakdown, largest first (exercise); type undefined = not chosen */
+  parts?: { type?: string; minutes: number }[];
 }
 
 /** Last 7 sleep days ending today. */
@@ -165,7 +171,7 @@ export function dailySleep(segments: Segment[], now: number): DayValue[] {
     const d = byKey.get(key);
     if (!d) return { key, minutes: 0 };
     const extra = d.count > 1 ? ` ＋${d.count - 1} 段小睡` : '';
-    return { key, minutes: d.minutes, detail: `${formatTime(d.mainStart)}–${formatTime(d.mainEnd)}${extra}` };
+    return { key, minutes: d.minutes, label: formatTime(d.mainStart), detail: `${formatTime(d.mainStart)}–${formatTime(d.mainEnd)}${extra}` };
   });
 }
 
@@ -176,8 +182,13 @@ export function dailyExercise(segments: Segment[], ongoing: Segment | undefined,
   return Array.from({ length: WINDOW_DAYS }, (_, i) => {
     const d0 = startOfDay(today - (WINDOW_DAYS - 1 - i) * DAY + 12 * HOUR); // DST-safe
     const d1 = startOfDay(d0 + 36 * HOUR);
-    const minutes = ranges.reduce((a, [s, e]) => a + overlap(s, e, d0, d1), 0) / MINUTE;
-    return { key: dateKey(d0), minutes };
+    const byType = new Map<string | undefined, number>();
+    for (const [s, e, type] of ranges) {
+      const m = overlap(s, e, d0, d1) / MINUTE;
+      if (m > 0) byType.set(type, (byType.get(type) ?? 0) + m);
+    }
+    const parts = [...byType].map(([type, minutes]) => ({ type, minutes })).sort((a, b) => b.minutes - a.minutes);
+    return { key: dateKey(d0), minutes: parts.reduce((a, p) => a + p.minutes, 0), parts };
   });
 }
 
