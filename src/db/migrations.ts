@@ -66,3 +66,13 @@ export function splitDoneSubtasks(cards: AnyCard[], makeId: () => string, now: n
   }
   return out;
 }
+
+/** Starter calendar categories (DB v5 upgrade and brand-new installs). */
+export function defaultCalCategories(makeId: () => string) {
+  return [
+    { name: '工作', color: '#0ea5e9' },
+    { name: '私人', color: '#22c55e' },
+    { name: '聚會', color: '#f97316' },
+    { name: '重要', color: '#ef4444' },
+  ].map((c, order) => ({ id: makeId(), ...c, order }));
+}

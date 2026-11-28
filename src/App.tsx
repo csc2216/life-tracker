@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import UpdateBanner from './components/UpdateBanner';
+import { ReminderSheet, useTimedReminders, type ReminderPopup } from './components/calendar/Reminders';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, dbStatus } from './db/db';
+import { logTriggers } from './lib/calendar';
+import { firedSet, markFired } from './lib/reminders';
 import { useApplyTheme } from './lib/theme';
+import CalendarPage from './pages/CalendarPage';
 import LogPage from './pages/LogPage';
 import SettingsPage from './pages/SettingsPage';
 import TodoPage from './pages/TodoPage';
 
-type Tab = 'log' | 'todo' | 'settings';
+type Tab = 'log' | 'todo' | 'calendar' | 'settings';
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: 'log', icon: '📝', label: '紀錄' },
   { id: 'todo', icon: '✅', label: '待辦' },
+  { id: 'calendar', icon: '📅', label: '日曆' },
   { id: 'settings', icon: '⚙️', label: '設定' },
 ];
 
@@ -28,8 +33,51 @@ function FatalScreen({ title, detail }: { title: string; detail: string }) {
   );
 }
 
+/** `?cal=YYYY-MM-DD` (from tapping a reminder notification) opens the calendar on that day. */
+function initialJump(): { date: string; n: number } | null {
+  const v = new URLSearchParams(location.search).get('cal');
+  if (v === null) return null;
+  history.replaceState(null, '', location.pathname);
+  return { date: /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '', n: 0 };
+}
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('log');
+  const [jump, setJump] = useState(initialJump);
+  const [tab, setTab] = useState<Tab>(jump ? 'calendar' : 'log');
+  const calEvents = useLiveQuery(() => db.calEvents.toArray(), []);
+  const calCats = useLiveQuery(() => db.calCategories.toArray(), []);
+  const catMap = useMemo(() => new Map((calCats ?? []).map((c) => [c.id, c])), [calCats]);
+  const [popup, setPopup] = useState<ReminderPopup | null>(null);
+
+  const openCalendar = (date: string) => {
+    setPopup(null);
+    setJump((j) => ({ date, n: (j?.n ?? 0) + 1 }));
+    setTab('calendar');
+  };
+
+  useTimedReminders(calEvents, (triggers) =>
+    setPopup((p) => ({ title: '⏰ 行程提醒', triggers: [...(p?.title === '⏰ 行程提醒' ? p.triggers : []), ...triggers] })),
+  );
+
+  /** After logging 睡覺 / 起床: show that day's events that asked for it. */
+  const onSleepWake = async (kind: 'sleep' | 'wake', ts: number) => {
+    const events = calEvents ?? (await db.calEvents.toArray());
+    const triggers = logTriggers(events, kind, ts, firedSet());
+    if (!triggers.length) return;
+    markFired(triggers.map((t) => t.key), ts);
+    setPopup({ title: kind === 'sleep' ? '😴 明天的行程' : '☀️ 今天的行程', triggers });
+  };
+
+  // a reminder notification was tapped while the app was already open
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'open-calendar') openCalendar(typeof e.data.date === 'string' ? e.data.date : '');
+    };
+    sw.addEventListener('message', onMsg);
+    return () => sw.removeEventListener('message', onMsg);
+  }, []);
   const [dbError, setDbError] = useState<Error | null>(null);
   const [blocked, setBlocked] = useState(dbStatus.blockedByNewerVersion);
   // null while loading (keep the theme index.html applied), undefined if never saved
@@ -69,8 +117,9 @@ export default function App() {
     <div className="mx-auto flex h-full max-w-md flex-col">
       <UpdateBanner />
       <main className="pt-safe flex-1 overflow-y-auto pb-24">
-        {tab === 'log' && <LogPage />}
+        {tab === 'log' && <LogPage onSleepWake={(k, ts) => void onSleepWake(k, ts)} />}
         {tab === 'todo' && <TodoPage />}
+        {tab === 'calendar' && <CalendarPage jump={jump} />}
         {tab === 'settings' && <SettingsPage />}
       </main>
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
@@ -89,6 +138,7 @@ export default function App() {
           ))}
         </div>
       </nav>
+      <ReminderSheet popup={popup} categories={catMap} onClose={() => setPopup(null)} onOpenCalendar={openCalendar} />
     </div>
   );
 }

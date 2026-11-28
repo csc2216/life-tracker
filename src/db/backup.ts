@@ -5,11 +5,13 @@ import { dateKey } from '../lib/time';
 export { parseBackup, type BackupFile } from './backupFormat';
 
 export async function buildBackup(): Promise<BackupFile> {
-  const [events, cards, settings, images] = await Promise.all([
+  const [events, cards, settings, images, calEvents, calCategories] = await Promise.all([
     db.events.orderBy('timestamp').toArray(),
     db.cards.toArray(),
     db.settings.get('main'),
     db.images.toArray(),
+    db.calEvents.toArray(),
+    db.calCategories.toArray(),
   ]);
   const { lastExportedAt: _local, ...rest } = { ...DEFAULT_SETTINGS, ...settings };
   void _local;
@@ -22,6 +24,7 @@ export async function buildBackup(): Promise<BackupFile> {
     cards,
     settings: rest,
     images,
+    calendar: { events: calEvents, categories: calCategories },
   };
 }
 
@@ -58,7 +61,7 @@ export async function exportBackup(): Promise<boolean> {
 }
 
 export async function importBackup(data: BackupFile, mode: 'replace' | 'merge') {
-  await db.transaction('rw', [db.events, db.cards, db.settings, db.images], async () => {
+  await db.transaction('rw', [db.events, db.cards, db.settings, db.images, db.calEvents, db.calCategories], async () => {
     const cur = { ...DEFAULT_SETTINGS, ...(await db.settings.get('main')) };
     if (mode === 'replace') {
       await Promise.all([db.events.clear(), db.cards.clear(), db.images.clear()]);
@@ -71,11 +74,17 @@ export async function importBackup(data: BackupFile, mode: 'replace' | 'merge') 
     await db.events.bulkPut(data.events);
     await db.cards.bulkPut(data.cards);
     await db.images.bulkPut(data.images);
+    // Files from before the calendar existed carry no calendar: leave it alone.
+    if (data.calendar) {
+      if (mode === 'replace') await Promise.all([db.calEvents.clear(), db.calCategories.clear()]);
+      await db.calCategories.bulkPut(data.calendar.categories);
+      await db.calEvents.bulkPut(data.calendar.events);
+    }
   });
 }
 
 export async function clearAll() {
-  await db.transaction('rw', [db.events, db.cards, db.settings, db.images], async () => {
-    await Promise.all([db.events.clear(), db.cards.clear(), db.settings.clear(), db.images.clear()]);
+  await db.transaction('rw', [db.events, db.cards, db.settings, db.images, db.calEvents, db.calCategories], async () => {
+    await Promise.all([db.events.clear(), db.cards.clear(), db.settings.clear(), db.images.clear(), db.calEvents.clear(), db.calCategories.clear()]);
   });
 }

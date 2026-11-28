@@ -64,6 +64,44 @@ describe('parseBackup', () => {
     expect(r.skippedImages).toBe(3);
   });
 
+  it('v4 → v5 has no calendar, so importing it leaves the calendar alone', () => {
+    const r = parseBackup(JSON.stringify({ app: 'life-tracker', version: 4, events: [], cards: [], images: [] }));
+    expect(r.version).toBe(5);
+    expect(r.calendar).toBeUndefined();
+  });
+
+  it('validates and normalises calendar data', () => {
+    const r = parseBackup(
+      JSON.stringify({
+        app: 'life-tracker',
+        version: 5,
+        events: [],
+        cards: [],
+        images: [],
+        calendar: {
+          categories: [{ id: 'c1', name: '工作', color: '#0ea5e9', order: 0 }],
+          events: [
+            { id: 'e1', title: '牙醫', date: '2026-12-03', endDate: '2026-12-03', time: '14:00', endTime: '15:00', categoryId: 'c1', tags: ['健康', 3], reminders: ['h1', 'bogus', 'wake_day'], createdAt: 1 },
+            { id: 'e2', title: '旅行', date: '2026-12-10', endDate: '2026-12-01', reminders: [] },
+          ],
+        },
+      }),
+    );
+    expect(r.calendar!.categories).toEqual([{ id: 'c1', name: '工作', color: '#0ea5e9', order: 0 }]);
+    expect(r.calendar!.events[0]).toEqual({
+      id: 'e1', title: '牙醫', date: '2026-12-03', endDate: '2026-12-03', time: '14:00', endTime: '15:00',
+      categoryId: 'c1', tags: ['健康'], reminders: ['h1', 'wake_day'], createdAt: 1,
+    });
+    // end before start is repaired, missing tags default to []
+    expect(r.calendar!.events[1]).toMatchObject({ endDate: '2026-12-10', tags: [] });
+    expect(r.calendar!.events[1].time).toBeUndefined();
+  });
+
+  it('rejects a calendar event without a valid date', () => {
+    const f = { app: 'life-tracker', version: 5, events: [], cards: [], calendar: { categories: [], events: [{ id: 'x', title: 'x', date: '12/3' }] } };
+    expect(() => parseBackup(JSON.stringify(f))).toThrow('第 1 個行程格式錯誤');
+  });
+
   it('migrates a v0 bare events array', () => {
     const r = parseBackup(JSON.stringify([ev, { id: 'b', type: 'wake', timestamp: '2026-11-20T07:00:00Z' }]));
     expect(r.fromVersion).toBe(0);

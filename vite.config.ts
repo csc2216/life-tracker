@@ -17,10 +17,12 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['apple-touch-icon.png', 'icon.svg'],
+      // tapping a calendar reminder notification opens the calendar
+      workbox: { importScripts: ['notify-sw.js'] },
       manifest: {
         name: 'Life Tracker',
         short_name: 'Life',
-        description: '生活紀錄與待辦',
+        description: '生活紀錄、待辦與行事曆',
         lang: 'zh-Hant',
         start_url: './',
         scope: './',

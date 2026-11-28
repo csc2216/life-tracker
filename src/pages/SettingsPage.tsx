@@ -101,7 +101,8 @@ export default function SettingsPage() {
     await importBackup(pending, mode);
     const converted = pending.fromVersion < pending.version ? `，已從舊格式 v${pending.fromVersion} 自動轉換` : '';
     const skipped = pending.skippedImages ? `，略過 ${pending.skippedImages} 張無法使用的照片` : '';
-    setMessage(`已匯入 ${pending.events.length} 筆紀錄、${pending.cards.length} 張卡片（${mode === 'replace' ? '取代' : '合併'}${converted}${skipped}）`);
+    const cal = pending.calendar ? `、${pending.calendar.events.length} 個行程` : '';
+    setMessage(`已匯入 ${pending.events.length} 筆紀錄、${pending.cards.length} 張卡片${cal}（${mode === 'replace' ? '取代' : '合併'}${converted}${skipped}）`);
     setPending(null);
   };
 
@@ -268,6 +269,7 @@ export default function SettingsPage() {
             <p className="text-sm text-slate-600 dark:text-slate-300">
               備份時間 {pending.exportedAt ? shortDateTime(pending.exportedAt) : '未知'}，內含 {pending.events.length} 筆紀錄、
               {pending.cards.length} 張卡片
+              {pending.calendar ? `、${pending.calendar.events.length} 個行程` : '（沒有行事曆資料，目前的行事曆會保留）'}
               {pending.appVersion && `（App 版本 ${pending.appVersion}）`}
               {pending.fromVersion < pending.version && `。這是舊格式 v${pending.fromVersion}，會自動轉換`}。
             </p>

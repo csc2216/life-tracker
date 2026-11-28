@@ -7,11 +7,23 @@
  *   2. add MIGRATORS[oldVersion] that converts oldVersion → oldVersion + 1
  *   Never edit an existing migrator — old files on people's phones depend on it.
  */
-import { EVENT_TYPES, QUICK_BUTTON_IDS, type ButtonImage, type Card, type LogEvent, type QuickButtonId, type Settings } from './types';
+import {
+  EVENT_TYPES,
+  QUICK_BUTTON_IDS,
+  REMINDER_IDS,
+  type ButtonImage,
+  type CalCategory,
+  type CalEvent,
+  type Card,
+  type LogEvent,
+  type QuickButtonId,
+  type ReminderId,
+  type Settings,
+} from './types';
 import { settingsV1toV2, splitDoneSubtasks } from './migrations';
 import { newId } from '../lib/id';
 
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 /** Largest photo accepted from a backup file (data URL length). */
 export const MAX_IMAGE_CHARS = 1_000_000;
 
@@ -25,6 +37,11 @@ export interface BackupFile {
   /** Partial: missing fields fall back to defaults when imported. */
   settings: Partial<Settings>;
   images: ButtonImage[];
+  /**
+   * Calendar (v5+). Absent when the file came from an older app, so importing
+   * an old backup never wipes calendar data that the file doesn't know about.
+   */
+  calendar?: { events: CalEvent[]; categories: CalCategory[] };
 }
 
 type Raw = Record<string, unknown>;
@@ -56,6 +73,8 @@ const MIGRATORS: Record<number, (raw: unknown) => Raw> = {
     return { ...obj, version: 3, cards: splitDoneSubtasks(cards, newId, Date.now()) };
   },
   3: (raw) => ({ ...(raw as Raw), version: 4, images: [] }),
+  // v5 added the calendar; older files simply have none (left undefined on purpose).
+  4: (raw) => ({ ...(raw as Raw), version: 5 }),
 };
 
 function detectVersion(raw: unknown): number {
@@ -114,6 +133,43 @@ function validImages(raw: unknown): { images: ButtonImage[]; skipped: number } {
   return { images, skipped: list.length - images.length };
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:\d{2}$/;
+const optStr = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+
+function validCalendar(raw: unknown): BackupFile['calendar'] {
+  if (!isObj(raw)) return undefined;
+  const catsRaw = Array.isArray(raw.categories) ? raw.categories : [];
+  const categories: CalCategory[] = catsRaw.map((c, i) => {
+    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string') throw new Error(`第 ${i + 1} 個行事曆分類格式錯誤`);
+    return { id: c.id, name: c.name, color: typeof c.color === 'string' ? c.color : '#64748b', order: typeof c.order === 'number' ? c.order : i };
+  });
+  const evRaw = Array.isArray(raw.events) ? raw.events : [];
+  const events: CalEvent[] = evRaw.map((e, i) => {
+    if (!isObj(e) || typeof e.id !== 'string' || typeof e.title !== 'string' || typeof e.date !== 'string' || !DATE_RE.test(e.date)) {
+      throw new Error(`第 ${i + 1} 個行程格式錯誤`);
+    }
+    const endDate = typeof e.endDate === 'string' && DATE_RE.test(e.endDate) && e.endDate >= e.date ? e.endDate : e.date;
+    const time = typeof e.time === 'string' && TIME_RE.test(e.time) ? e.time : undefined;
+    const endTime = time && typeof e.endTime === 'string' && TIME_RE.test(e.endTime) ? e.endTime : undefined;
+    return {
+      id: e.id,
+      title: e.title,
+      date: e.date,
+      endDate,
+      ...(time ? { time } : {}),
+      ...(endTime ? { endTime } : {}),
+      ...(optStr(e.categoryId) ? { categoryId: e.categoryId as string } : {}),
+      tags: Array.isArray(e.tags) ? e.tags.filter((t): t is string => typeof t === 'string' && !!t) : [],
+      reminders: Array.isArray(e.reminders) ? e.reminders.filter((r): r is ReminderId => REMINDER_IDS.includes(r as ReminderId)) : [],
+      ...(optStr(e.location) ? { location: e.location as string } : {}),
+      ...(optStr(e.note) ? { note: e.note as string } : {}),
+      createdAt: typeof e.createdAt === 'number' ? e.createdAt : 0,
+    };
+  });
+  return { events, categories };
+}
+
 function validate(data: Raw): BackupFile & { skippedImages: number } {
   if (!Array.isArray(data.events)) throw new Error('備份缺少 events');
 
@@ -155,6 +211,7 @@ function validate(data: Raw): BackupFile & { skippedImages: number } {
     cards,
     settings,
     images,
+    calendar: validCalendar(data.calendar),
     skippedImages,
   };
 }

@@ -17,7 +17,7 @@ import { useNow } from '../lib/useNow';
 
 const PAGE_DAYS = 14;
 
-export default function LogPage() {
+export default function LogPage({ onSleepWake }: { onSleepWake?: (kind: 'sleep' | 'wake', ts: number) => void }) {
   const events = useLiveQuery(() => db.events.orderBy('timestamp').toArray(), []);
   const now = useNow(30_000);
   const pairing = useMemo(() => pairEvents(events ?? [], now), [events, now]);
@@ -45,6 +45,7 @@ export default function LogPage() {
   const onLog = async (type: 'meal' | 'sleep' | 'wake') => {
     const ev = await add(type);
     showToast(`已紀錄${EVENT_META[type].label} ${formatTime(ev.timestamp)}`, [ev.id]);
+    if (type !== 'meal') onSleepWake?.(type, ev.timestamp);
   };
 
   const onExercise = async () => {

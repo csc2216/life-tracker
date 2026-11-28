@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { ButtonImage, Card, LogEvent, Settings } from './types';
-import { settingsV1toV2, splitDoneSubtasks } from './migrations';
+import type { ButtonImage, CalCategory, CalEvent, Card, LogEvent, Settings } from './types';
+import { defaultCalCategories, settingsV1toV2, splitDoneSubtasks } from './migrations';
 import { newId } from '../lib/id';
 
 /*
@@ -30,6 +30,8 @@ class LifeDB extends Dexie {
   cards!: Table<Card, string>;
   settings!: Table<Settings, string>;
   images!: Table<ButtonImage, string>;
+  calEvents!: Table<CalEvent, string>;
+  calCategories!: Table<CalCategory, string>;
 
   constructor() {
     super(DB_NAME);
@@ -54,6 +56,17 @@ class LifeDB extends Dexie {
       });
     // v4: new table for the photos on the four quick buttons (no data to convert)
     this.version(4).stores({ images: 'id' });
+    // v5: calendar (new tables only; existing data untouched). Seed a few categories.
+    this.version(5)
+      .stores({ calEvents: 'id, date', calCategories: 'id' })
+      .upgrade(async (tx) => {
+        const cats = tx.table('calCategories');
+        if ((await cats.count()) === 0) await cats.bulkAdd(defaultCalCategories(newId));
+      });
+    // brand-new installs skip upgrade(); seed them here
+    this.on('populate', (tx) => {
+      void tx.table('calCategories').bulkAdd(defaultCalCategories(newId));
+    });
   }
 }
 
