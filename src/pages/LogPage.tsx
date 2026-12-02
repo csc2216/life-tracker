@@ -62,8 +62,17 @@ export default function LogPage({ onSleepWake }: { onSleepWake?: (kind: 'sleep' 
 
   const cutoff = startOfDay(now) - (days - 1) * DAY;
   const visible = useMemo(
-    () => (events ?? []).filter((e) => e.timestamp >= cutoff).reverse(),
-    [events, cutoff],
+    () =>
+      (events ?? [])
+        .filter(
+          (e) =>
+            e.timestamp >= cutoff ||
+            // a sleep/exercise that started before the range but ended inside it is listed on the end day
+            ((e.type === 'sleep' || e.type === 'exercise_start') &&
+              (pairing.segmentByEventId.get(e.id)?.end ?? 0) >= cutoff),
+        )
+        .reverse(),
+    [events, cutoff, pairing],
   );
   const hasMore = (events ?? []).some((e) => e.timestamp < cutoff);
   const unpairedCount = pairing.unpairedIds.size;
